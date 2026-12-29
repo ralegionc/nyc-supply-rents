@@ -1,160 +1,92 @@
-# Does new construction lower nearby rents?
+# Do new buildings change the rent next door?
 
-New York City added **376,587 net housing units** across **29,940 completed projects**
-between 2012 and 2025. This repo asks what those units did to rents in the ZIP codes that
-received them, using a Callaway–Sant'Anna event study on a **71-ZIP × 47-quarter panel**
-built entirely from live public data.
+People argue about this a lot. Some say that building new homes brings rents down, because there's more to choose from. Others say that shiny new towers push rents *up*, because they make an area trendy.
 
-The headline is a null, and the null is the point: **a supply shock of 2% or more of a ZIP's
-housing stock moves rents by less than 2% in either direction, for at least three years
-afterward.** Parallel trends survive testing, so this is a bound rather than a shrug.
+New York City is a good place to check. Between 2012 and 2025, it added **376,587 homes** in 29,940 building projects. I compared neighbourhoods that got a lot of new homes with ones that got very few.
 
-![Event study](outputs/figures/event_study.png)
+**I found no change in either direction.** If there is an effect at neighbourhood level, it's smaller than about 2 to 3% over three years.
 
-The second finding is about the data rather than the housing market, and it may be the more
-useful one: **48 of the 173 NYC ZIPs with a measurable supply shock have under 12 months of
-rent data.** They are not a random 48.
+![Rents before and after a building boom, compared with neighbourhoods without one](outputs/figures/event_study.png)
 
-![ZORI coverage selection](outputs/figures/zori_coverage_selection.png)
+## The data
 
----
+All of it is public:
 
-## What was estimated
+- **New homes:** the city's list of finished building projects, with date and address.
+- **Existing homes:** the city's register of 856,463 plots of land.
+- **Rents:** a monthly rent index for each ZIP code from the property website Zillow.
 
-Treatment is a ZIP whose trailing-four-quarter housing completions reach **2% of its existing
-residential stock**. Cohort `g` is the first quarter that threshold is crossed. The comparison
-group is ZIPs that never exceed 1% in any four-quarter window. For cohort `g`, period `t`, and
-baseline `b = g − 1`:
+A **ZIP code** is a US postcode. It's my unit for a neighbourhood. I count it as having a **boom** when the homes finished within one year add up to at least 2% of what was already there.
+
+## How to make a fair comparison
+
+Say rents in a neighbourhood rise 5% after new towers open. Did the towers do that? You can't know, because rents might have risen everywhere.
+
+So you need to know what would have happened *without* the towers. You can't see that directly, but you can estimate it from similar neighbourhoods that had no boom:
 
 ```
-ATT(g,t) = E[Y_t − Y_b | G = g] − E[Y_t − Y_b | never treated]
+effect = (change in rent where they built) - (change in rent where they didn't)
 ```
 
-Event-time estimates average `ATT(g, g+e)` across cohorts, weighted by cohort size. Standard
-errors come from a nonparametric bootstrap that resamples whole ZIPs, since that is the level
-treatment is assigned at. The estimator is written out in [`src/nycsupply/did.py`](src/nycsupply/did.py)
-rather than imported, so the identifying comparison is visible.
+This is called **difference-in-differences**. If rents rose 5% in both, the effect is 0.
 
-| | |
-|---|---|
-| Treated ZIPs | 45 |
-| Never-treated ZIPs | 26 |
-| Rent observations | 2,927 |
-| Average post-treatment ATT | **−0.0009 log points (−0.09% rent)** |
-| Pre-trend joint test | χ²(7) = 7.33, **p = 0.396** |
-| MDE at +4q / +8q / +12q (80% power) | 2.04% / 2.34% / 2.71% |
+There's one complication. The booms happened at different times. A common shortcut mixes them all together and can end up comparing a neighbourhood with another that had its boom earlier, which gives wrong answers. I used a newer method, by Callaway and Sant'Anna. It compares each group only with neighbourhoods that *never* had a boom, and then takes the average.
 
-Nothing is significant at any horizon from 0 to +12 quarters. Nothing is significant before
-treatment either, which is what makes the post-treatment zero worth reading.
+I wrote the method out in code instead of using a package, so you can see exactly what's compared with what.
 
-## Why a null is the finding
+### Can you trust the comparison?
 
-The building-level literature — Asquith, Mast & Rambachan most prominently — finds rents
-falling roughly 5–7% **within 500 metres** of a new market-rate building. That is not in
-conflict with this result. A 500m effect spread across an entire ZIP code would land far below
-the ~2% floor this design can detect. The two results describe different geographies.
+It only works if the two kinds of neighbourhood were moving together *before* the boom. I checked, and they were: nothing in the two years before looks different by more than chance. You can see it on the left side of the chart.
 
-What this panel *can* rule out is the strong claim in either political direction: that
-building at scale collapses neighbourhood rents, or that it drives them up through amenity
-effects. Over three years, at ZIP scale, neither shows up. The honest statement is a bound,
-and the MDE is reported so the bound is interpretable.
+I also tested the method on made-up data where I had hidden a 5% drop. It found the 5%.
 
-## Robustness
+## What I found
 
-The control-group boundary is the one genuinely arbitrary choice, so it is swept:
+I ended up with 45 neighbourhoods with a boom and 26 without. In the three years after a boom, rents moved by **-0.09%** compared with the others. That's nothing.
 
-| control threshold | treated | controls | ATT (0 to +8q) | se | pre-trend p |
-|---|---|---|---|---|---|
-| 0.75% | 45 | 16 | −0.0027 | 0.0072 | 0.34 |
-| 1.00% | 45 | 26 | −0.0003 | 0.0060 | 0.36 |
-| 1.25% | 45 | 33 | −0.0014 | 0.0060 | 0.38 |
-| 1.50% | 45 | 41 | −0.0030 | 0.0055 | 0.22 |
+But "I found nothing" could also mean "I didn't look hard enough". So I worked out the smallest effect I'd be likely to spot. It's about 2% after one year and 2.7% after three. That gives the result some meaning: big claims in *either* direction don't fit this data.
 
-A continuous-dose TWFE distributed lag is reported in `outputs/dose_response.csv` as a
-specification check. Its leads are flat (no anticipation) and its lags are indistinguishable
-from zero, consistent with the main result. It is **not** the headline: TWFE is biased under
-staggered, repeated, continuous treatment, and treatment here is all three — Long Island City
-crosses the shock threshold in nine separate years.
+Other studies did find that rents drop by 5 to 7% **within 500 metres** of a new building. That can be true as well. A small area around one building disappears in the average of a whole ZIP code.
 
-## The trap that would have broken this
+## Two traps in the data
 
-Hunters Point (11109) took supply shocks of 17–24% of stock in 2012–2014. Zillow's rent series
-starts in 2015. A panel that begins when the outcome begins therefore sees 11109 as having
-**zero** supply activity and files it as a pristine never-treated control — one of the cleanest
-in the city, and completely contaminated.
+**The fake "quiet" neighbourhood.** Part of Hunters Point, in Queens, had huge booms between 2012 and 2014, with new homes worth 17% to 24% of what was already there. But the rent data starts in 2015. If you begin there too, Hunters Point looks as if nothing was ever built, and you'd use it as an example of a place without a boom. It's the exact opposite. I found 25 ZIP codes like that by looking at the years *before* my data starts, and took them out.
 
-Twenty-five ZIPs fall into this category. They are excluded from the control pool by checking
-completions in the three years *before* the panel opens. Without that check the comparison
-group is quietly poisoned by exactly the neighbourhoods that got the biggest shocks.
+**The missing neighbourhoods.** Zillow only publishes rents for places with enough listings, and those tend to be expensive. Of the 173 ZIP codes where I could measure building, 48 have less than a year of rent data. Many are in poorer parts of the Bronx and Queens.
 
-## The coverage problem
+![Which neighbourhoods have rent data and which don't](outputs/figures/zori_coverage_selection.png)
 
-Zillow publishes ZORI where the rental market is thick enough to support an index. Thickness
-correlates with price. So coverage is a function of the outcome:
+So my answer is really about building *in areas that are already expensive*. I can't say anything about the rest. Any study that uses this rent data has the same problem.
 
-| ZIPs | Max annual shock | Months of ZORI |
-|---|---|---|
-| Hunts Point, Starrett City, S. Ozone Park, Tremont, Wakefield | 2.3–5.2% | **0** |
-| Far Rockaway, Riverdale, Soundview | 2.3–5.1% | 1–5 |
-| Four Bronx ZIPs (10452, 10455, 10459, 10453) | 2.8–4.0% | 4–5 |
-| LIC, Downtown Brooklyn, Hudson Yards, FiDi, Williamsburg | 7.1–29.4% | 115–139 |
-
-The estimable sample is therefore **market-rate development in already-expensive
-neighbourhoods**. The result generalises to that and not to housing supply in general. This is
-selection in whether the outcome *exists at all*, which no amount of controlling fixes — the
-rows are simply absent. Any paper using ZORI for distributional questions about housing
-inherits this and mostly does not say so.
-
-## Data
-
-> The raw inputs are not in this repository. [DATA.md](DATA.md) records exactly which files were used, with sizes and fingerprints, and how to re-fetch them.
-
-All sources are public and require no authentication (verified 2026-08-23).
-
-| Piece | Source | Scale |
-|---|---|---|
-| Completions | NYC HousingDB project-level, Socrata `br6q-ssj3` | 29,940 jobs, 376,587 net units |
-| Rent index | Zillow ZORI ZIP-level, `Zip_zori_uc_sfrcondomfr_sm_month.csv` | 139 months, 163 NYC ZIPs |
-| Housing stock | NYC PLUTO, Socrata `64uk-42ks` | 856,463 lots, 3,741,843 units |
-
-Completions join to ZIP through **BBL → PLUTO → zipcode**, matching **99.7% of jobs and 99.2%
-of units** — cleaner than a spatial join on the point geometry, and no boundary file needed.
-The Census ACS is deliberately not used: `api.census.gov` now requires a key, and PLUTO gives
-a lot-level denominator from the same administrative source as the permits.
-
-Every raw file is cached under `data/raw/` with a `manifest.json` recording its URL, fetch
-timestamp, size and SHA-256.
-
-## Running it
+## Try it yourself
 
 ```bash
+git clone https://github.com/ralegionc/nyc-supply-rents
+cd nyc-supply-rents
 pip install -r requirements.txt
-python scripts/01_fetch_pluto.py      # ~858k lots, paginated
-python scripts/02_fetch_housingdb.py
-python scripts/03_fetch_zori.py
-python scripts/04_build_panel.py
-python scripts/05_estimate.py
-python scripts/06_figures.py
+python -m pytest tests
 ```
 
-Fetches are cached and idempotent; pass `--force` to refresh. `pytest tests/` validates the
-estimator against panels with a planted effect — it recovers a known −5% shift, and its
-pre-trend test detects a planted differential trend. Simulated data appears only in the tests,
-where the point is verifying a known property; every reported finding is estimated on the real
-panel.
+The tests check the method on made-up data. To redo the whole study, run the scripts in `scripts/` in order, from 01 to 06. The first three download the data, and you don't need an account.
 
-## Limitations
+## What it can't tell you
 
-- **Geography.** ZIP codes are far coarser than the 500m rings the literature uses. This
-  design cannot see a local effect and does not claim to.
-- **Index composition.** New buildings enter the ZORI basket and are expensive, which pushes
-  the measured effect upward independent of any market movement. ZORI's repeat-listing
-  weighting is a partial defence, not a complete one.
-- **Power.** 45 treated ZIPs supports a ~2% detection floor. Effects smaller than that are
-  invisible here.
-- **Completion timing is endogenous.** Developers finish faster into strong markets. The
-  natural next step is to instrument completion timing with permit-issuance date plus typical
-  construction lag; `datepermit` is carried through the pipeline for exactly this.
+- **It can't see small areas.** One street might change a lot without moving the average of the whole ZIP code.
+- **New flats are in the rent index too.** They're usually expensive, which could hide a small drop in the older ones.
+- **Builders choose where to build.** They like areas where rents are about to rise. Comparing neighbourhoods helps, but it doesn't fully solve that.
 
-See [SCOPE.md](SCOPE.md) for the design document written before estimation, including the
-feasibility numbers that set the thresholds used here.
+## Finding your way around the code
+
+| File | What it does |
+|---|---|
+| `scripts/01` to `03` | Download the data |
+| `scripts/04_build_panel.py` | Makes one big table: neighbourhood by quarter |
+| `src/nycsupply/did.py` | The comparison method |
+| `scripts/05_estimate.py` | Runs it |
+| `tests/test_did.py` | Checks it on made-up data |
+
+Start with `did.py`. It has the formula from above, written out step by step.
+
+## Want the details?
+
+The [technical write-up](docs/TECHNICAL.md) has the full method, the checks with other settings, and how the numbers were worked out.
